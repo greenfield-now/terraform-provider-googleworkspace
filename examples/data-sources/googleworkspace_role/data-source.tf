@@ -1,10 +1,10 @@
 # Copyright (c) HashiCorp, Inc.
 # SPDX-License-Identifier: MPL-2.0
 
-data "googleworkspace_role" "group-admin" {
+data "googleworkspace_role" "groups_admin" {
   name = "_GROUPS_ADMIN_ROLE"
 }
 
-output "is_system_role" {
-  value = data.googleworkspace_role.group-admin.is_system_role
+output "groups_admin_role_id" {
+  value = data.googleworkspace_role.groups_admin.id
 }

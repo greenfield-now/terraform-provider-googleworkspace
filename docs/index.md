@@ -1,114 +1,108 @@
 ---
 layout: ""
-page_title: "Google Workspace Provider"
+page_title: "Google Workspace Provider (greenfield-now fork)"
 subcategory: ""
 description: |-
-The Google Workspace provider provides resources to interact with Google Workspace.
+  Manages Google Workspace group settings and admin role assignments.
 ---
 
-# Google Workspace Provider
+# Google Workspace Provider (greenfield-now fork)
 
-  The Google Workspace provider provides resources to interact with Google Workspace.
+This provider manages the Google Workspace settings that the Google Cloud (`google`) provider doesn't:
+
+* `googleworkspace_group_settings`: a group's Groups Settings, such as who can join, post and view members.
+* `googleworkspace_role_assignment`: assigning an admin role, such as Groups Admin, to a user.
+* The `googleworkspace_role` and `googleworkspace_user` data sources, to look up a role or a user's ID by name or email.
+
+Create groups and their memberships with the `google` provider's `google_cloud_identity_group` and
+`google_cloud_identity_group_membership`.
+
+It's a community fork of HashiCorp's archived
+[terraform-provider-googleworkspace](https://github.com/hashicorp/terraform-provider-googleworkspace), kept to these
+resources only. It isn't affiliated with or endorsed by Google or HashiCorp.
 
 ## Example Usage
 
 ```terraform
+# Copyright (c) HashiCorp, Inc.
+# SPDX-License-Identifier: MPL-2.0
+
+# Auth method: Application Default Credentials for a user who holds the admin roles itself, such as
+# `gcloud auth application-default login --scopes=...` with the scopes below.
+provider "googleworkspace" {
+  customer_id = "C01234567"
+  oauth_scopes = [
+    "https://www.googleapis.com/auth/cloud-platform",
+    "https://www.googleapis.com/auth/admin.directory.rolemanagement",
+    "https://www.googleapis.com/auth/admin.directory.user.readonly",
+    "https://www.googleapis.com/auth/apps.groups.settings",
+  ]
+}
+```
+
+```terraform
+# Copyright (c) HashiCorp, Inc.
+# SPDX-License-Identifier: MPL-2.0
+
 # Auth method: Domain-wide delegation and user impersonation
 provider "googleworkspace" {
-  credentials             = "/Users/mscott/my-project-c633d7053aab.json"
-  customer_id             = "A01b123xz"
+  credentials             = "/path/to/service-account-key.json"
+  customer_id             = "C01234567"
   impersonated_user_email = "impersonated@example.com"
   oauth_scopes = [
-    "https://www.googleapis.com/auth/admin.directory.user",
-    "https://www.googleapis.com/auth/admin.directory.userschema",
+    "https://www.googleapis.com/auth/admin.directory.rolemanagement",
+    "https://www.googleapis.com/auth/apps.groups.settings",
     # include scopes as needed
   ]
 }
 ```
 
 ```terraform
+# Copyright (c) HashiCorp, Inc.
+# SPDX-License-Identifier: MPL-2.0
+
 # Auth method: Admin roles applied directly to a service account
 provider "googleworkspace" {
-  credentials = "/Users/mscott/my-project-c633d7053aab.json"
-  customer_id = "A01b123xz"
+  credentials = "/path/to/service-account-key.json"
+  customer_id = "C01234567"
   oauth_scopes = [
-    "https://www.googleapis.com/auth/admin.directory.user",
-    "https://www.googleapis.com/auth/admin.directory.userschema",
+    "https://www.googleapis.com/auth/admin.directory.rolemanagement",
+    "https://www.googleapis.com/auth/apps.groups.settings",
     # include scopes as needed
   ]
 }
 ```
 
+## Scopes
+
+Without `oauth_scopes`, the provider asks for these, which cover every resource and data source it has:
+
+* `https://www.googleapis.com/auth/cloud-platform`
+* `https://www.googleapis.com/auth/admin.directory.rolemanagement` for roles and role assignments
+* `https://www.googleapis.com/auth/admin.directory.user.readonly` for user lookups
+* `https://www.googleapis.com/auth/apps.groups.settings` for group settings
+
+The credentials must be granted every scope the provider asks for, or Google refuses the token with `401 Unauthorized`.
+
 ## Authorization
-This provider uses [Admin SDK](https://developers.google.com/admin-sdk) API methods to manage resources on a Workspace customer domain. There are multiple ways to set up proper authorization for a service account:
 
-* Enable [domain-wide delegation](#using-domain-wide-delegation) to impersonate a user that has super administrator privileges. You cannot directly grant super administrator privileges to service accounts.
+The provider calls the [Admin SDK](https://developers.google.com/admin-sdk) Directory API and the Groups Settings API
+as whoever its credentials belong to, so that identity needs admin rights in Workspace:
 
-* Assign [specific administrator roles](https://support.google.com/a/answer/9807615?hl=en&ref_topic=9832445) directly to the service account.
+* **Group settings** need the Groups Admin role (or a custom role with the same privileges).
+* **Role assignments** can only be managed by a super admin.
 
 ## Authentication
 
-### Using Domain-Wide Delegation
+* **Application Default Credentials** (no `credentials` or `access_token`): for example a user's
+  `gcloud auth application-default login --scopes=...` with the scopes above. User credentials also need a quota project,
+  such as `GOOGLE_CLOUD_QUOTA_PROJECT` or `gcloud auth application-default set-quota-project`.
+* **A service account with admin roles**: set `credentials` to its key, or `access_token` to a token for it, and assign
+  it the admin roles directly. No impersonation is needed.
+* **Domain-wide delegation**: a service account that impersonates `impersonated_user_email`, an admin user, with the
+  scopes above delegated to it in the Admin console.
 
-#### Creating a Service Account and Credentials
-
-Terraform uses a GCP service account to manage resources created by the provider. To create the service account and generate a service account key:
-
-1. Follow the instructions in the [create service account and credentials documentation](https://developers.google.com/admin-sdk/directory/v1/guides/delegation#create_the_service_account_and_credentials).
-2. Save the json file containing your service account key credentials locally and set the `GOOGLEWORKSPACE_CREDENTIALS` environment variable to the path of that file. Terraform will now use that key for authentication.
-   * Other environment variable options include: `GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON` or `GOOGLE_CREDENTIALS` (>= 0.2.0)
-
-#### Configuring the Service Account's granted scopes in Google Workspace
-
-To access user data on a Google Workspace domain, the service account that you created needs to be granted access
-by a super administrator for the domain. Follow the instructions in the
-[delegate domain-wide authority documentation](https://developers.google.com/admin-sdk/directory/v1/guides/delegation#delegate_domain-wide_authority_to_your_service_account).
-
-* Note: The Oauth scopes granted to your service account must match, or be a superset, of the `oauth_scopes` granted to
-the `googleworkspace` provider.
-
-More information about scopes is below.
-
-#### Configuring scopes requested by the provider
-
-The provider can be configured with an `oauth_scopes` field containing a list of requested scopes. If `oauth_scopes` is _not_ set in the provider configuration, the provider will fall back to a default list of scopes, which are all the scopes needed to manage resources that can be provisioned by the provider ([see default scopes for v0.6.0 here](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/v0.6.0/internal/provider/provider.go#L17-L30)). If default scopes are used, the service account needs to be granted all of those scopes in Google Workspace.
-
-The scopes declared in the provider's configuration need to match, or be a subset of, the scopes granted to the service account. If a provider is configured with scopes the service account isn't granted to use, the provider will receive a `401 Unauthorized` response when it requests an access token.
-
-->It's recommended to include `oath_scopes` in your provider configuration to make the requested scopes explicit and easier to debug issues.
-
-
-#### Impersonating a Google Workspace User
-
-Only users with access to the Admin APIs can access the Admin SDK Directory API, therefore your service account needs to impersonate one of those users to access the Admin SDK Directory API. This user's email
-must be set in the environment variable `GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL` or in the `impersonated_user_email` attribute in the provider. Additionally, the user must have logged in at least once and accepted the Google Workspace Terms of Service.
-
-### Using Specific Administrator Roles
-
-You do not need to set up domain-wide delegation if you are granting more specific administrator roles to the service account. If the Terraform pipeline execution environment provides an appropriate token as Application Default Credentials (ADC), you can use the provider without any further setup.
-
-To do this it's recommended that you create a custom admin role(s) with the Admin API privileges you need, as [pre-built administrator roles](https://support.google.com/a/answer/2405986) might not cover your use case.
-
-~> Some resources controlled via this provider can only be managed by a Super Admin, so user impersonation is necessary in those cases. For instance, [Admin Roles can only be managed via the console or API by a Super Admin](https://support.google.com/a/answer/2406043?hl=en). Also, access to some API endpoints may not be possible to grant as privileges in custom roles. 
-
-When using gcloud locally, you can provide the required scopes for ADC login by adding the `--scopes` parameter to [`gcloud auth application-default login`](https://cloud.google.com/sdk/gcloud/reference/auth/application-default/login). For example, you can [provide additional scopes](https://cloud.google.com/sdk/gcloud/reference/beta/compute/instances/set-scopes) on Compute Engine. You can do this to configure access for both service accounts and end users.
-
-```terraform
-provider "googleworkspace" {
-  customer_id = "A01b123xz"
-}
-```
-
-The approach outlined above does not work on Cloud Build because it does not (yet) support specifying additional scopes for service account tokens accessible during builds. Other pipeline setups use the `google_service_account_access_token` to impersonate a service account. This allows them to use a single identity regardless of who is initiating the execution. For these cases, set the `access_token` parameter to the appropriate credentials.
-
-```terraform
-provider "googleworkspace" {
-  customer_id  = "A01b123xz"
-  access_token = data.google_service_account_access_token.default.access_token
-}
-```
-
-You can also provide an exported service account key in the `credentials` parameter without specifying an `impersonated_user_email`.
+Set `customer_id` (or `GOOGLEWORKSPACE_CUSTOMER_ID`) to the Workspace customer ID in every case.
 
 <!-- schema generated by tfplugindocs -->
 ## Schema

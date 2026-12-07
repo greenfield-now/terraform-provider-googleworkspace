@@ -1,10 +1,10 @@
 # Copyright (c) HashiCorp, Inc.
 # SPDX-License-Identifier: MPL-2.0
 
-data "googleworkspace_user" "dwight" {
-  primary_email = "dwight.schrute@example.com"
+data "googleworkspace_user" "iac" {
+  primary_email = "iac-admin@example.com"
 }
 
-output "is_user_admin" {
-  value = data.googleworkspace_user.dwight.is_admin
+output "iac_user_id" {
+  value = data.googleworkspace_user.iac.id
 }
