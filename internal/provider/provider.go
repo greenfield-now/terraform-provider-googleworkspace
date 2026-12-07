@@ -17,18 +17,11 @@ import (
 	googleoauth "golang.org/x/oauth2/google"
 )
 
+// DefaultClientScopes are the scopes the provider's resources and data sources need, and no more.
 var DefaultClientScopes = []string{
-	"https://www.googleapis.com/auth/gmail.settings.basic",
-	"https://www.googleapis.com/auth/gmail.settings.sharing",
-	"https://www.googleapis.com/auth/chrome.management.policy",
 	"https://www.googleapis.com/auth/cloud-platform",
-	"https://www.googleapis.com/auth/admin.directory.customer",
-	"https://www.googleapis.com/auth/admin.directory.domain",
-	"https://www.googleapis.com/auth/admin.directory.group",
-	"https://www.googleapis.com/auth/admin.directory.orgunit",
 	"https://www.googleapis.com/auth/admin.directory.rolemanagement",
-	"https://www.googleapis.com/auth/admin.directory.userschema",
-	"https://www.googleapis.com/auth/admin.directory.user",
+	"https://www.googleapis.com/auth/admin.directory.user.readonly",
 	"https://www.googleapis.com/auth/apps.groups.settings",
 }
 
