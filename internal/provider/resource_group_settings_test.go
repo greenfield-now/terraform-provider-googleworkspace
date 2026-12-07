@@ -23,12 +23,14 @@ func TestAccResourceGroupSettings_basic(t *testing.T) {
 
 	testGroupVals := map[string]interface{}{
 		"domainName": domainName,
+		"customerId": getTestCustomerFromEnv(),
 		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
 	}
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
 		ProviderFactories: providerFactories,
+		ExternalProviders: googleProviderForFixtures,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccResourceGroupSettings_basic(testGroupVals),
@@ -53,12 +55,14 @@ func TestAccResourceGroupSettings_full(t *testing.T) {
 
 	testGroupVals := map[string]interface{}{
 		"domainName": domainName,
+		"customerId": getTestCustomerFromEnv(),
 		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
 	}
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
 		ProviderFactories: providerFactories,
+		ExternalProviders: googleProviderForFixtures,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccResourceGroupSettings_full(testGroupVals),
@@ -91,12 +95,14 @@ func TestAccResourceGroupSettings_archive(t *testing.T) {
 
 	testGroupVals := map[string]interface{}{
 		"domainName": domainName,
+		"customerId": getTestCustomerFromEnv(),
 		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
 	}
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
 		ProviderFactories: providerFactories,
+		ExternalProviders: googleProviderForFixtures,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccResourceGroupSettings_archived(testGroupVals),
@@ -139,12 +145,14 @@ func TestAccResourceGroupSettings_undocumented(t *testing.T) {
 
 	testGroupVals := map[string]interface{}{
 		"domainName": domainName,
+		"customerId": getTestCustomerFromEnv(),
 		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
 	}
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
 		ProviderFactories: providerFactories,
+		ExternalProviders: googleProviderForFixtures,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccResourceGroupSettings_undocumented(testGroupVals),
@@ -160,24 +168,34 @@ func TestAccResourceGroupSettings_undocumented(t *testing.T) {
 
 func testAccResourceGroupSettings_basic(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 }
 `, testGroupVals)
 }
 
 func testAccResourceGroupSettings_full(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   allow_external_members = true
   allow_web_posting = false
@@ -218,12 +236,17 @@ resource "googleworkspace_group_settings" "my-group-settings" {
 
 func testAccResourceGroupSettings_fullUpdate(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   allow_external_members = false
   allow_web_posting = true
@@ -259,12 +282,17 @@ resource "googleworkspace_group_settings" "my-group-settings" {
 
 func testAccResourceGroupSettings_archived(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   timeouts {
     create = "15m"
@@ -278,12 +306,17 @@ resource "googleworkspace_group_settings" "my-group-settings" {
 
 func testAccResourceGroupSettings_unarchived(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   is_archived = false
 }
@@ -292,12 +325,17 @@ resource "googleworkspace_group_settings" "my-group-settings" {
 
 func testAccResourceGroupSettings_archiveOnly(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   timeouts {
     create = "10m"
@@ -312,12 +350,17 @@ resource "googleworkspace_group_settings" "my-group-settings" {
 
 func testAccResourceGroupSettings_undocumented(testGroupVals map[string]interface{}) string {
 	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
+resource "google_cloud_identity_group" "my-group" {
+  parent = "customers/%{customerId}"
+  labels = { "cloudidentity.googleapis.com/groups.discussion_forum" = "" }
+
+  group_key {
+    id = "%{email}@%{domainName}"
+  }
 }
 
 resource "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
+  email = google_cloud_identity_group.my-group.group_key[0].id
 
   who_can_contact_owner   = "ALL_OWNERS_CAN_CONTACT"
   who_can_view_group      = "ALL_OWNERS_CAN_VIEW"

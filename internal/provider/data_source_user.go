@@ -5,62 +5,80 @@ package googleworkspace
 
 import (
 	"context"
-	"fmt"
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
+// dataSourceUser looks up a user's ID by email (or confirms an ID), so that a role assignment can name its user by
+// email. It reads only identifying fields, unlike upstream's full user schema.
 func dataSourceUser() *schema.Resource {
-	// Generate datasource schema from resource
-	dsSchema := datasourceSchemaFromResourceSchema(resourceUser().Schema)
-	addExactlyOneOfFieldsToSchema(dsSchema, "id", "primary_email")
-
 	return &schema.Resource{
-		// This description is used by the documentation generator and the language server.
-		Description: "User data source in the Terraform Googleworkspace provider. User resides " +
-			"under the `https://www.googleapis.com/auth/admin.directory.user` client scope.",
+		Description: "Looks up a user by primary email or ID. Needs the " +
+			"`https://www.googleapis.com/auth/admin.directory.user.readonly` scope (or a broader user scope).",
 
 		ReadContext: dataSourceUserRead,
 
-		Schema: dsSchema,
+		Schema: map[string]*schema.Schema{
+			"id": {
+				Description:  "The user's unique ID.",
+				Type:         schema.TypeString,
+				Optional:     true,
+				Computed:     true,
+				ExactlyOneOf: []string{"id", "primary_email"},
+			},
+			"primary_email": {
+				Description:  "The user's primary email address.",
+				Type:         schema.TypeString,
+				Optional:     true,
+				Computed:     true,
+				ExactlyOneOf: []string{"id", "primary_email"},
+			},
+			"is_admin": {
+				Description: "Whether the user is a super admin.",
+				Type:        schema.TypeBool,
+				Computed:    true,
+			},
+			"suspended": {
+				Description: "Whether the user is suspended.",
+				Type:        schema.TypeBool,
+				Computed:    true,
+			},
+		},
 	}
 }
 
 func dataSourceUserRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	if d.Get("id") != "" {
-		d.SetId(d.Get("id").(string))
-	} else {
-		var diags diag.Diagnostics
+	client := meta.(*apiClient)
 
-		// use the meta value to retrieve your client from the provider configure method
-		client := meta.(*apiClient)
-
-		directoryService, diags := client.NewDirectoryService()
-		if diags.HasError() {
-			return diags
-		}
-
-		usersService, diags := GetUsersService(directoryService)
-		if diags.HasError() {
-			return diags
-		}
-
-		user, err := usersService.Get(d.Get("primary_email").(string)).Do()
-		if err != nil {
-			return diag.FromErr(err)
-		}
-
-		if user == nil {
-			diags = append(diags, diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  fmt.Sprintf("No user was returned for %s.", d.Get("primary_email").(string)),
-			})
-
-			return diags
-		}
-
-		d.SetId(user.Id)
+	directoryService, diags := client.NewDirectoryService()
+	if diags.HasError() {
+		return diags
 	}
 
-	return resourceUserRead(ctx, d, meta)
+	usersService, diags := GetUsersService(directoryService)
+	if diags.HasError() {
+		return diags
+	}
+
+	key := d.Get("id").(string)
+	if key == "" {
+		key = d.Get("primary_email").(string)
+	}
+
+	user, err := usersService.Get(key).Fields("id", "primaryEmail", "isAdmin", "suspended").Context(ctx).Do()
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if user == nil {
+		return diag.Errorf("No user was returned for %s.", key)
+	}
+
+	d.SetId(user.Id)
+	d.Set("id", user.Id)
+	d.Set("primary_email", user.PrimaryEmail)
+	d.Set("is_admin", user.IsAdmin)
+	d.Set("suspended", user.Suspended)
+
+	return diags
 }

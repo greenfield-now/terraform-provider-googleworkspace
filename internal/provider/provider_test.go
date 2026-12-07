@@ -4,14 +4,13 @@
 package googleworkspace
 
 import (
-	"context"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -43,42 +42,6 @@ func getTestCredsFromEnv() string {
 
 func getTestCustomerFromEnv() string {
 	return os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID")
-}
-
-func getTestImpersonatedUserFromEnv() string {
-	return os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL")
-}
-
-// googleworkspaceTestClient returns a common client
-func googleworkspaceTestClient() (*apiClient, error) {
-	creds := getTestCredsFromEnv()
-	if creds == "" {
-		return nil, fmt.Errorf("set credentials using any of these env variables %v", credsEnvVars)
-	}
-
-	customerId := getTestCustomerFromEnv()
-	if customerId == "" {
-		return nil, fmt.Errorf("set customer id with GOOGLEWORKSPACE_CUSTOMER_ID")
-	}
-
-	impersonatedUser := getTestImpersonatedUserFromEnv()
-	if impersonatedUser == "" {
-		return nil, fmt.Errorf("set customer id with GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL")
-	}
-
-	client := &apiClient{
-		Credentials:           creds,
-		Customer:              customerId,
-		ImpersonatedUserEmail: impersonatedUser,
-	}
-
-	diags := client.loadAndValidate(context.Background())
-	if diags.HasError() {
-		log.Printf("[INFO][SWEEPER_LOG] error loading: %s", diags[0].Summary)
-		return nil, fmt.Errorf(diags[0].Summary)
-	}
-
-	return client, nil
 }
 
 func TestProvider(t *testing.T) {
@@ -121,4 +84,17 @@ func checkDiags(diags diag.Diagnostics) error {
 	}
 
 	return nil
+}
+
+// googleProviderForFixtures supplies the google provider, which creates the groups that acceptance tests configure. This
+// provider no longer manages groups themselves: Greenfield creates them with google_cloud_identity_group. The google
+// provider reads its own credentials and quota project (GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_PROJECT and so on).
+var googleProviderForFixtures = map[string]resource.ExternalProvider{
+	"google": {Source: "hashicorp/google"},
+}
+
+// getTestUserFromEnv names an existing user that acceptance tests look up and assign roles to. This provider no longer
+// manages users, so tests use one that already exists, ideally a dedicated test account with no other roles.
+func getTestUserFromEnv() string {
+	return os.Getenv("GOOGLEWORKSPACE_TEST_USER_EMAIL")
 }
