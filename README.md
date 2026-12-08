@@ -1,101 +1,64 @@
+# Google Workspace provider (greenfield-now fork)
 
-<!-- archived-provider -->
->Please note: This Terraform provider is archived, per our [provider archiving process](https://terraform.io/docs/internals/archiving.html). What does this mean?
->1. The code repository and all commit history will still be available.
->1. Existing released binaries will remain available on the releases site.
->1. Issues and pull requests are not being monitored.
->1. New releases will not be published.
->
->If anyone from the community or an interested third party is willing to maintain it, they can fork the repository and [publish it](https://www.terraform.io/docs/registry/providers/publishing.html) to the Terraform Registry. If you are interested in maintaining this provider, please reach out to the [Terraform Provider Development Program](https://www.terraform.io/guides/terraform-provider-development-program.html) at *terraform-provider-dev@hashicorp.com*.
+An OpenTofu (and Terraform) provider for the Google Workspace settings that the Google Cloud `google` provider doesn't
+manage:
 
+| Kind | Name | What it's for |
+|---|---|---|
+| Resource | `googleworkspace_group_settings` | A group's Groups Settings: who can join, post, view members and so on |
+| Resource | `googleworkspace_role_assignment` | Assigning an admin role, such as Groups Admin, to a user |
+| Data source | `googleworkspace_role` | Looking up a role's ID by name, such as `_GROUPS_ADMIN_ROLE` |
+| Data source | `googleworkspace_user` | Looking up a user's ID by email |
 
+Create groups and memberships with the `google` provider's `google_cloud_identity_group` and
+`google_cloud_identity_group_membership`; this provider only adds what they can't do.
 
-# Terraform Provider Google Workspace
-<a href="https://terraform.io">
-    <img src="https://cdn.rawgit.com/hashicorp/terraform-website/master/content/source/assets/images/logo-hashicorp.svg" alt="Terraform logo" align="right" height="50" />
-</a>
-
-![Status: Tech Preview](https://img.shields.io/badge/status-experimental-EAAA32) [![Releases](https://img.shields.io/github/release/hashicorp/terraform-provider-googleworkspace.svg)](https://github.com/hashicorp/terraform-provider-googleworkspace/releases)
-[![LICENSE](https://img.shields.io/github/license/hashicorp/terraform-provider-googleworkspace.svg)](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/LICENSE)![Unit tests](https://github.com/hashicorp/terraform-provider-googleworkspace/workflows/Unit%20tests/badge.svg)
-
-This Google Workspace provider for Terraform allows you to manage domains, users, and groups in your Google Workspace.
-
-This provider is a technical preview, which means it's a community supported project. It still requires extensive testing and polishing to mature into a HashiCorp officially supported project. Please [file issues](https://github.com/hashicorp/terraform-provider-googleworkspace/issues/new/choose) generously and detail your experience while using the provider. We welcome your feedback.
-
-## Experimental Status
-
-By using the software in this repository (the "Software"), you acknowledge that: (1) the Software is still in development, may change, and has not been released as a commercial product by HashiCorp and is not currently supported in any way by HashiCorp; (2) the Software is provided on an "as-is" basis, and may include bugs, errors, or other issues; (3) the Software is NOT INTENDED FOR PRODUCTION USE, use of the Software may result in unexpected results, loss of data, or other unexpected results, and HashiCorp disclaims any and all liability resulting from use of the Software; and (4) HashiCorp reserves all rights to make all decisions about the features, functionality and commercial release (or non-release) of the Software, at any time and without any obligation or liability whatsoever.
-
-## Maintainers
-
-This provider plugin is maintained by the Terraform team at [HashiCorp](https://www.hashicorp.com/)
-
-## Requirements
-
--	[Terraform](https://www.terraform.io/downloads.html) >= 0.13.x
--	[Go](https://golang.org/doc/install) >= 1.16
-
-## Upgrading the provider
-
-The Google Workspace provider doesn't upgrade automatically once you've started using it. After a new release you can run
-
-```bash
-terraform init -upgrade
+```hcl
+terraform {
+  required_providers {
+    googleworkspace = {
+      source = "greenfield-now/googleworkspace"
+    }
+  }
+}
 ```
 
-to upgrade to the latest stable version of the Google Workspace provider. See the [Terraform website](https://www.terraform.io/docs/configuration/providers.html#provider-versions)
-for more information on provider upgrades, and how to set version constraints on your provider.
+See [docs/](docs/index.md) for authentication, scopes, and each resource's arguments.
 
-## Building The Provider
+## Why this fork exists
 
-1. Clone the repository
-1. Enter the repository directory
-1. Build the provider using the Go `install` command or `make build`:
-```sh
-$ make build
-```
+HashiCorp archived [terraform-provider-googleworkspace](https://github.com/hashicorp/terraform-provider-googleworkspace)
+in 2026. [Greenfield](https://greenfield.work) uses a few of its resources, so this fork keeps those, and only
+those, maintained. Everything else upstream had (users, groups, domains, org units, schemas, Chrome policies, Gmail
+aliases, custom roles) is removed rather than left to rot. A resource is added back only when something here needs it.
 
-## Adding Dependencies
+This is a community fork. It isn't affiliated with or endorsed by Google or HashiCorp.
 
-This provider uses [Go modules](https://github.com/golang/go/wiki/Modules).
-Please see the Go documentation for the most up to date information about using Go modules.
+## Differences from upstream
 
-To add a new dependency `github.com/author/dependency` to your Terraform provider:
+* Only the resources and data sources above exist.
+* `googleworkspace_user` (data source) returns `id`, `primary_email`, `is_admin` and `suspended`, not the full user.
+* The default OAuth scopes are just the four these resources need (see [docs/index.md](docs/index.md#scopes)).
+* Releases are signed with greenfield-now's key and published to the OpenTofu registry as `greenfield-now/googleworkspace`.
 
-```
-go get github.com/author/dependency
-go mod tidy
-```
+## Developing
 
-Then commit the changes to `go.mod` and `go.sum`.
-
-## Using The provider
-
-See the [Google Workspace Provider documentation](https://registry.terraform.io/providers/hashicorp/googleworkspace/latest/docs) to get started using the
-Google Workspace provider.
-
-## Developing the Provider
-
-If you wish to work on the provider, you'll first need [Go](http://www.golang.org) installed on your machine (see [Requirements](#requirements) above).
-You can use [goenv](https://github.com/syndbg/goenv) to manage your Go version.
-To compile the provider, run `go install`. This will build the provider and put the provider binary in the `$GOPATH/bin` directory.
-
-To generate or update documentation, run `go generate`.
-
-In order to run the full suite of Acceptance tests, run `make testacc`.
-
-*Note:* Acceptance tests create real resources, and often cost money to run.
+You need Go (the version in `go.mod`) and OpenTofu.
 
 ```sh
-$ make testacc
+go build ./...
+go test ./...      # unit tests
+go generate        # formats examples and regenerates docs/
 ```
 
-For guidance on common development practices such as testing changes, see the [contribution guidelines](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/.github/CONTRIBUTING.md).
-If you have other development questions we don't cover, please file an issue!
+Acceptance tests create and change real Workspace objects; see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
-## Special Recognition
+Releases: push a `vX.Y.Z` tag. [The release workflow](.github/workflows/release.yml) builds, signs and publishes it.
 
-* [Chase](https://github.com/DeviaVir) - for the excellent work creating the `DeviaVir/terraform-provider-gsuite` provider, the inspiration for this project.
+## License
 
-## General Feedback
-* How can we best support you ? - [feedback](https://forms.gle/XeqgPiFTtdevcRiu8)
+[MPL-2.0](LICENSE), the license of the upstream code this is forked from. MPL-2.0 applies file by file, so modified
+upstream files must stay MPL-2.0; it places no obligations on configurations that use the provider.
+
+Thanks to HashiCorp and the upstream contributors, and to
+[DeviaVir/terraform-provider-gsuite](https://github.com/DeviaVir/terraform-provider-gsuite), which inspired upstream.
