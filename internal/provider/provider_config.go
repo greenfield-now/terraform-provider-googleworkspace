@@ -31,6 +31,10 @@ type apiClient struct {
 	ImpersonatedUserEmail string
 	ServiceAccount        string
 	UserAgent             string
+
+	// groupsSettingsEndpoint replaces the Groups Settings API's base URL. Only unit tests set it, to point the client
+	// at a local server.
+	groupsSettingsEndpoint string
 }
 
 func (c *apiClient) loadAndValidate(ctx context.Context) diag.Diagnostics {
@@ -170,7 +174,12 @@ func (c *apiClient) NewGroupsSettingsService() (*groupssettings.Service, diag.Di
 
 	log.Printf("[INFO] Instantiating Google Admin Groups Settings service")
 
-	groupsSettingsService, err := groupssettings.NewService(context.Background(), option.WithHTTPClient(c.client))
+	opts := []option.ClientOption{option.WithHTTPClient(c.client)}
+	if c.groupsSettingsEndpoint != "" {
+		opts = append(opts, option.WithEndpoint(c.groupsSettingsEndpoint))
+	}
+
+	groupsSettingsService, err := groupssettings.NewService(context.Background(), opts...)
 	if err != nil {
 		return nil, diag.FromErr(err)
 	}

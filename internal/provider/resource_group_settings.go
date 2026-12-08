@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 
@@ -411,7 +412,21 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 			"CustomRolesEnabledForSettingsToBeMerged", "EnableCollaborativeInbox"},
 	}
 
-	groupSettings, err := groupsService.Update(email, &groupSettingsObj).Do()
+	// A group created moments ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to
+	// reach the Groups Settings API, which answers 404 until then. Keep trying until it does or the create times out.
+	var groupSettings *groupssettings.Groups
+	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+		var updateErr error
+		groupSettings, updateErr = groupsService.Update(email, &groupSettingsObj).Context(ctx).Do()
+		if isNotFound(updateErr) {
+			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
+			return resource.RetryableError(updateErr)
+		}
+		if updateErr != nil {
+			return resource.NonRetryableError(updateErr)
+		}
+		return nil
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -700,7 +715,21 @@ func resourceGroupSettingsUpdate(ctx context.Context, d *schema.ResourceData, me
 		groupSettingsObj.ForceSendFields = forceSendFields
 	}
 
-	groupSettings, err := groupsService.Update(email, &groupSettingsObj).Do()
+	// A group created moments ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to
+	// reach the Groups Settings API, which answers 404 until then. Keep trying until it does or the create times out.
+	var groupSettings *groupssettings.Groups
+	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+		var updateErr error
+		groupSettings, updateErr = groupsService.Update(email, &groupSettingsObj).Context(ctx).Do()
+		if isNotFound(updateErr) {
+			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
+			return resource.RetryableError(updateErr)
+		}
+		if updateErr != nil {
+			return resource.NonRetryableError(updateErr)
+		}
+		return nil
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
