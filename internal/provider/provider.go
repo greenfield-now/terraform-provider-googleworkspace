@@ -19,7 +19,6 @@ import (
 
 // DefaultClientScopes are the scopes the provider's resources and data sources need, and no more.
 var DefaultClientScopes = []string{
-	"https://www.googleapis.com/auth/cloud-platform",
 	"https://www.googleapis.com/auth/admin.directory.rolemanagement",
 	"https://www.googleapis.com/auth/admin.directory.user.readonly",
 	"https://www.googleapis.com/auth/apps.groups.settings",
@@ -94,8 +93,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"oauth_scopes": {
-					Description: "The list of the scopes required for your application (for a list of possible scopes, see " +
-						"[Authorize requests](https://developers.google.com/admin-sdk/directory/v1/guides/authorizing))",
+					Description: "The scopes to request for a service account, with or without domain-wide delegation. " +
+						"Defaults to the scopes this provider's resources need. User credentials (an `authorized_user` " +
+						"ADC file) and `access_token` ignore it: their token has only the scopes chosen when it was issued.",
 					Type:     schema.TypeList,
 					Optional: true,
 					Elem:     &schema.Schema{Type: schema.TypeString},

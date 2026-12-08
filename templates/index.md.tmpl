@@ -31,14 +31,18 @@ resources only. It isn't affiliated with or endorsed by Google or HashiCorp.
 
 ## Scopes
 
-Without `oauth_scopes`, the provider asks for these, which cover every resource and data source it has:
+For a service account, the provider asks for these scopes unless `oauth_scopes` says otherwise. They cover every
+resource and data source it has:
 
-* `https://www.googleapis.com/auth/cloud-platform`
 * `https://www.googleapis.com/auth/admin.directory.rolemanagement` for roles and role assignments
 * `https://www.googleapis.com/auth/admin.directory.user.readonly` for user lookups
 * `https://www.googleapis.com/auth/apps.groups.settings` for group settings
 
-The credentials must be granted every scope the provider asks for, or Google refuses the token with `401 Unauthorized`.
+User credentials and `access_token` ignore `oauth_scopes`: the token has only the scopes chosen when it was issued, such
+as at `gcloud auth application-default login --scopes=...`. Group settings need only `apps.groups.settings`.
+
+A token without a scope a call needs gets `403` with `ACCESS_TOKEN_SCOPE_INSUFFICIENT` on that call. A service account
+that asks for a scope it wasn't delegated can't get a token at all (`unauthorized_client`).
 
 ## Authorization
 
@@ -51,13 +55,15 @@ as whoever its credentials belong to, so that identity needs admin rights in Wor
 ## Authentication
 
 * **Application Default Credentials** (no `credentials` or `access_token`): for example a user's
-  `gcloud auth application-default login --scopes=...` with the scopes above. User credentials also need a quota project,
-  such as `GOOGLE_CLOUD_QUOTA_PROJECT` or `gcloud auth application-default set-quota-project`.
+  `gcloud auth application-default login --scopes=...`. User credentials also need a quota project, from
+  `gcloud auth application-default set-quota-project` or `GOOGLE_CLOUD_QUOTA_PROJECT`; the identity needs
+  `roles/serviceusage.serviceUsageConsumer` on it, and it must have the APIs above enabled.
 * **A service account with admin roles**: set `credentials` to its key, or `access_token` to a token for it, and assign
   it the admin roles directly. No impersonation is needed.
 * **Domain-wide delegation**: a service account that impersonates `impersonated_user_email`, an admin user, with the
   scopes above delegated to it in the Admin console.
 
-Set `customer_id` (or `GOOGLEWORKSPACE_CUSTOMER_ID`) to the Workspace customer ID in every case.
+`customer_id` (or `GOOGLEWORKSPACE_CUSTOMER_ID`) defaults to `my_customer`, the customer of whoever the credentials
+belong to.
 
 {{ .SchemaMarkdown | trimspace }}

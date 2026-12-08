@@ -126,8 +126,10 @@ func (c *apiClient) SetupClient(ctx context.Context, creds *googleoauth.Credenti
 
 	cleanCtx := context.WithValue(ctx, oauth2.HTTPClient, cleanhttp.DefaultClient())
 
-	// 1. MTLS TRANSPORT/CLIENT - sets up proper auth headers
-	client, _, err := transport.NewHTTPClient(cleanCtx, option.WithTokenSource(creds.TokenSource))
+	// 1. MTLS TRANSPORT/CLIENT - sets up proper auth headers. Passing the credentials, not just their token source,
+	// keeps the ADC file's quota_project_id (from `gcloud auth application-default set-quota-project`), which the
+	// transport sends as X-Goog-User-Project.
+	client, _, err := transport.NewHTTPClient(cleanCtx, option.WithCredentials(creds))
 	if err != nil {
 		return diag.FromErr(err)
 	}
