@@ -474,8 +474,13 @@ func resourceGroupSettingsRead(ctx context.Context, d *schema.ResourceData, meta
 		return diags
 	}
 
-	group, err := groupsService.Get(d.Id()).Do()
+	group, err := groupsService.Get(d.Id()).Context(ctx).Do()
 	if err != nil {
+		// A group deleted outside OpenTofu answers 404. Dropping its settings from state lets the next plan recreate
+		// the group and its settings. Right after create, a 404 means the write didn't take, so the apply fails.
+		if isNotFound(err) && !d.IsNewResource() {
+			return handleNotFoundError(err, d, "group settings for "+d.Id())
+		}
 		return diag.FromErr(err)
 	}
 
