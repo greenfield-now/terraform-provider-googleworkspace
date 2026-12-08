@@ -25,6 +25,10 @@ That's the whole list, and we intend to keep it short:
   for that reason.
 * **Not a general-purpose replacement.** If you need upstream's full coverage, this fork isn't it. Issues and pull
   requests that fix the resources above are welcome; one that adds a resource should say what needs it.
+* **Retire resources as Google covers them.** [magic-modules #20526](https://github.com/GoogleCloudPlatform/magic-modules/pull/20526)
+  adds `google_cloud_identity_group_settings` to the `google` provider. Once it ships, configurations should move to it
+  (remove `googleworkspace_group_settings` from state and import the group into the new resource), and this provider
+  will drop group settings.
 
 ## Usage
 
