@@ -146,14 +146,11 @@ func resourceGroupSettings() *schema.Resource {
 				Default:  false,
 			},
 			"archive_only": {
-				Description: "Allows the group to be archived only. If true, Group is archived and the group is inactive. " +
-					"New messages to this group are rejected. The older archived messages are browsable and searchable. " +
-					"If true, the `who_can_post_message` property is set to `NONE_CAN_POST`. If reverted from true to false, " +
-					"`who_can_post_message` is set to `ALL_MANAGERS_CAN_POST`. If false, The group is active and can " +
-					"receive messages. When false, updating `who_can_post_message` to `NONE_CAN_POST`, results in an error.",
+				Description: "Read-only. Whether the group is archive-only: inactive, rejecting new messages, with its " +
+					"archive still browsable. The Groups Settings API ignores writes to this field and sets it itself (for " +
+					"example, `message_moderation_level = \"MODERATE_NEW_MEMBERS\"` turns it on), so it can't be configured.",
 				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Computed: true,
 			},
 			"message_moderation_level": {
 				Description: "Moderation level of incoming messages. Possible values are: " +
@@ -209,7 +206,9 @@ func resourceGroupSettings() *schema.Resource {
 				Description: "An email address used when replying to a message if the `reply_to` property is set to " +
 					"`REPLY_TO_CUSTOM`. This address is defined by an account administrator. When the group's `reply_to` " +
 					"property is set to `REPLY_TO_CUSTOM`, the `custom_reply_to` property holds a custom email address " +
-					"used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned.",
+					"used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned. " +
+					"The Groups Settings API never returns this field, so the provider keeps the configured value and can't " +
+					"see a change made elsewhere, and an import leaves it empty.",
 				Type:     schema.TypeString,
 				Optional: true,
 			},
@@ -387,7 +386,6 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 		AllowWebPosting:                         strconv.FormatBool(d.Get("allow_web_posting").(bool)),
 		PrimaryLanguage:                         d.Get("primary_language").(string),
 		IsArchived:                              strconv.FormatBool(d.Get("is_archived").(bool)),
-		ArchiveOnly:                             strconv.FormatBool(d.Get("archive_only").(bool)),
 		MessageModerationLevel:                  d.Get("message_moderation_level").(string),
 		SpamModerationLevel:                     d.Get("spam_moderation_level").(string),
 		ReplyTo:                                 d.Get("reply_to").(string),
@@ -407,7 +405,7 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 		EnableCollaborativeInbox:                strconv.FormatBool(d.Get("enable_collaborative_inbox").(bool)),
 		WhoCanDiscoverGroup:                     d.Get("who_can_discover_group").(string),
 
-		ForceSendFields: []string{"AllowExternalMembers", "AllowWebPosting", "IsArchived", "ArchiveOnly",
+		ForceSendFields: []string{"AllowExternalMembers", "AllowWebPosting", "IsArchived",
 			"IncludeCustomFooter", "SendMessageDenyNotification", "MembersCanPostAsTheGroup", "IncludeInGlobalAddressList",
 			"CustomRolesEnabledForSettingsToBeMerged", "EnableCollaborativeInbox"},
 	}
@@ -554,7 +552,7 @@ func resourceGroupSettingsRead(ctx context.Context, d *schema.ResourceData, meta
 	d.Set("message_moderation_level", group.MessageModerationLevel)
 	d.Set("spam_moderation_level", group.SpamModerationLevel)
 	d.Set("reply_to", group.ReplyTo)
-	d.Set("custom_reply_to", group.CustomReplyTo)
+	// custom_reply_to isn't set here: the API never returns it, so reading it back would always show a diff.
 	d.Set("include_custom_footer", includeCustomFooter)
 	d.Set("custom_footer_text", group.CustomFooterText)
 	d.Set("send_message_deny_notification", sendMessageDenyNotification)
@@ -631,11 +629,6 @@ func resourceGroupSettingsUpdate(ctx context.Context, d *schema.ResourceData, me
 	if d.HasChange("is_archived") {
 		groupSettingsObj.IsArchived = strconv.FormatBool(d.Get("is_archived").(bool))
 		forceSendFields = append(forceSendFields, "IsArchived")
-	}
-
-	if d.HasChange("archive_only") {
-		groupSettingsObj.ArchiveOnly = strconv.FormatBool(d.Get("archive_only").(bool))
-		forceSendFields = append(forceSendFields, "ArchiveOnly")
 	}
 
 	if d.HasChange("message_moderation_level") {

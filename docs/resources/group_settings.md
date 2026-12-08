@@ -47,9 +47,8 @@ resource "googleworkspace_group_settings" "sales" {
 
 - `allow_external_members` (Boolean) Defaults to `false`. Identifies whether members external to your organization can join the group. If true, Google Workspace users external to your organization can become members of this group. If false, users not belonging to the organization are not allowed to become members of this group.
 - `allow_web_posting` (Boolean) Defaults to `true`. Allows posting from web. If true, allows any member to post to the group forum. If false, Members only use Gmail to communicate with the group.
-- `archive_only` (Boolean) Defaults to `false`. Allows the group to be archived only. If true, Group is archived and the group is inactive. New messages to this group are rejected. The older archived messages are browsable and searchable. If true, the `who_can_post_message` property is set to `NONE_CAN_POST`. If reverted from true to false, `who_can_post_message` is set to `ALL_MANAGERS_CAN_POST`. If false, The group is active and can receive messages. When false, updating `who_can_post_message` to `NONE_CAN_POST`, results in an error.
 - `custom_footer_text` (String) Set the content of custom footer text. The maximum number of characters is 1,000.
-- `custom_reply_to` (String) An email address used when replying to a message if the `reply_to` property is set to `REPLY_TO_CUSTOM`. This address is defined by an account administrator. When the group's `reply_to` property is set to `REPLY_TO_CUSTOM`, the `custom_reply_to` property holds a custom email address used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned.
+- `custom_reply_to` (String) An email address used when replying to a message if the `reply_to` property is set to `REPLY_TO_CUSTOM`. This address is defined by an account administrator. When the group's `reply_to` property is set to `REPLY_TO_CUSTOM`, the `custom_reply_to` property holds a custom email address used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned. The Groups Settings API never returns this field, so the provider keeps the configured value and can't see a change made elsewhere, and an import leaves it empty.
 - `default_message_deny_notification_text` (String) When a message is rejected, this is text for the rejection notification sent to the message's author. By default, this property is empty and has no value in the API's response body. The maximum notification text size is 10,000 characters. Requires `send_message_deny_notification` property to be true.
 - `enable_collaborative_inbox` (Boolean) Defaults to `false`. Specifies whether a collaborative inbox will remain turned on for the group.
 - `include_custom_footer` (Boolean) Defaults to `false`. Whether to include custom footer.
@@ -134,6 +133,7 @@ resource "googleworkspace_group_settings" "sales" {
 
 ### Read-Only
 
+- `archive_only` (Boolean) Read-only. Whether the group is archive-only: inactive, rejecting new messages, with its archive still browsable. The Groups Settings API ignores writes to this field and sets it itself (for example, `message_moderation_level = "MODERATE_NEW_MEMBERS"` turns it on), so it can't be configured.
 - `custom_roles_enabled_for_settings_to_be_merged` (Boolean) Specifies whether the group has a custom role that's included in one of the settings being merged.
 - `description` (String) Description of the group. The maximum group description is no more than 300 characters.
 - `id` (String) The ID of this resource.

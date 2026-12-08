@@ -71,6 +71,8 @@ func TestAccResourceGroupSettings_full(t *testing.T) {
 				ResourceName:      "googleworkspace_group_settings.my-group-settings",
 				ImportState:       true,
 				ImportStateVerify: true,
+				// The API never returns custom_reply_to, so an import can't fill it in.
+				ImportStateVerifyIgnore: []string{"custom_reply_to"},
 			},
 			{
 				Config: testAccResourceGroupSettings_fullUpdate(testGroupVals),
@@ -79,6 +81,8 @@ func TestAccResourceGroupSettings_full(t *testing.T) {
 				ResourceName:      "googleworkspace_group_settings.my-group-settings",
 				ImportState:       true,
 				ImportStateVerify: true,
+				// The API never returns custom_reply_to, so an import can't fill it in.
+				ImportStateVerifyIgnore: []string{"custom_reply_to"},
 			},
 		},
 	})
@@ -122,6 +126,8 @@ func TestAccResourceGroupSettings_archive(t *testing.T) {
 			},
 			{
 				Config: testAccResourceGroupSettings_archiveOnly(testGroupVals),
+				Check: resource.TestCheckResourceAttr("googleworkspace_group_settings.my-group-settings",
+					"archive_only", "true"),
 			},
 			{
 				ResourceName:      "googleworkspace_group_settings.my-group-settings",
@@ -200,7 +206,6 @@ resource "googleworkspace_group_settings" "my-group-settings" {
   allow_external_members = true
   allow_web_posting = false
   is_archived = false
-  archive_only = false
   include_custom_footer = true
   send_message_deny_notification = true
   members_can_post_as_the_group = true
@@ -343,7 +348,7 @@ resource "googleworkspace_group_settings" "my-group-settings" {
   }
 
   is_archived = true
-  archive_only = true
+  message_moderation_level = "MODERATE_NEW_MEMBERS"
 }
 `, testGroupVals)
 }
