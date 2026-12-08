@@ -1,0 +1,37 @@
+# Builds, vets and unit-tests every pull request and push to main, and checks that the docs match the schema.
+# Acceptance tests need a Workspace customer and credentials, so they run by hand: see CONTRIBUTING.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go build ./...
+      - name: Unit tests
+        run: go test ./... -count=1
+      - name: Docs match the schema
+        run: |
+          go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name googleworkspace
+          # Fails on changed pages and on new ones that were never committed.
+          test -z "$(git status --porcelain -- docs)" || { git status --porcelain -- docs; git diff -- docs; exit 1; }
+      - name: GoReleaser config is valid
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.5
+          args: check

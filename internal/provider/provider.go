@@ -17,18 +17,10 @@ import (
 	googleoauth "golang.org/x/oauth2/google"
 )
 
+// DefaultClientScopes are the scopes the provider's resources and data sources need, and no more.
 var DefaultClientScopes = []string{
-	"https://www.googleapis.com/auth/gmail.settings.basic",
-	"https://www.googleapis.com/auth/gmail.settings.sharing",
-	"https://www.googleapis.com/auth/chrome.management.policy",
-	"https://www.googleapis.com/auth/cloud-platform",
-	"https://www.googleapis.com/auth/admin.directory.customer",
-	"https://www.googleapis.com/auth/admin.directory.domain",
-	"https://www.googleapis.com/auth/admin.directory.group",
-	"https://www.googleapis.com/auth/admin.directory.orgunit",
 	"https://www.googleapis.com/auth/admin.directory.rolemanagement",
-	"https://www.googleapis.com/auth/admin.directory.userschema",
-	"https://www.googleapis.com/auth/admin.directory.user",
+	"https://www.googleapis.com/auth/admin.directory.user.readonly",
 	"https://www.googleapis.com/auth/apps.groups.settings",
 }
 
@@ -80,8 +72,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"customer_id": {
-					Description: "The customer id provided with your Google Workspace subscription. It is found " +
-						"in the admin console under Account Settings.",
+					Description: "The Workspace customer ID, such as `C01234567`, found in the Admin console under " +
+						"Account settings. Defaults to `my_customer`, the API's alias for the customer of whoever the " +
+						"credentials belong to. Role assignments and lookups use it; group settings don't.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_CUSTOMER_ID",
@@ -90,8 +83,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"impersonated_user_email": {
-					Description: "The impersonated user's email with access to the Admin APIs can access the Admin SDK Directory API. " +
-						"`impersonated_user_email` is required for all services except group and user management.",
+					Description: "An admin user for a service account to impersonate through domain-wide delegation. Leave " +
+						"it unset when the credentials' own identity holds the admin roles, as with user credentials or a " +
+						"service account assigned roles directly.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL",
@@ -100,8 +94,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"oauth_scopes": {
-					Description: "The list of the scopes required for your application (for a list of possible scopes, see " +
-						"[Authorize requests](https://developers.google.com/admin-sdk/directory/v1/guides/authorizing))",
+					Description: "The scopes to request for a service account, with or without domain-wide delegation. " +
+						"Defaults to the scopes this provider's resources need. User credentials (an `authorized_user` " +
+						"ADC file) and `access_token` ignore it: their token has only the scopes chosen when it was issued.",
 					Type:     schema.TypeList,
 					Optional: true,
 					Elem:     &schema.Schema{Type: schema.TypeString},
@@ -116,35 +111,12 @@ func New(version string) func() *schema.Provider {
 				},
 			},
 			DataSourcesMap: map[string]*schema.Resource{
-				"googleworkspace_chrome_policy_schema": dataSourceChromePolicySchema(),
-				"googleworkspace_domain":               dataSourceDomain(),
-				"googleworkspace_domain_alias":         dataSourceDomainAlias(),
-				"googleworkspace_group":                dataSourceGroup(),
-				"googleworkspace_groups":               dataSourceGroups(),
-				"googleworkspace_group_member":         dataSourceGroupMember(),
-				"googleworkspace_group_members":        dataSourceGroupMembers(),
-				"googleworkspace_group_settings":       dataSourceGroupSettings(),
-				"googleworkspace_org_unit":             dataSourceOrgUnit(),
-				"googleworkspace_privileges":           dataSourcePrivileges(),
-				"googleworkspace_role":                 dataSourceRole(),
-				"googleworkspace_schema":               dataSourceSchema(),
-				"googleworkspace_user":                 dataSourceUser(),
-				"googleworkspace_users":                dataSourceUsers(),
+				"googleworkspace_role": dataSourceRole(),
+				"googleworkspace_user": dataSourceUser(),
 			},
 			ResourcesMap: map[string]*schema.Resource{
-				"googleworkspace_chrome_policy":       resourceChromePolicy(),
-				"googleworkspace_domain":              resourceDomain(),
-				"googleworkspace_domain_alias":        resourceDomainAlias(),
-				"googleworkspace_gmail_send_as_alias": resourceGmailSendAsAlias(),
-				"googleworkspace_group":               resourceGroup(),
-				"googleworkspace_group_member":        resourceGroupMember(),
-				"googleworkspace_group_members":       resourceGroupMembers(),
-				"googleworkspace_group_settings":      resourceGroupSettings(),
-				"googleworkspace_org_unit":            resourceOrgUnit(),
-				"googleworkspace_role":                resourceRole(),
-				"googleworkspace_role_assignment":     resourceRoleAssignment(),
-				"googleworkspace_schema":              resourceSchema(),
-				"googleworkspace_user":                resourceUser(),
+				"googleworkspace_group_settings":  resourceGroupSettings(),
+				"googleworkspace_role_assignment": resourceRoleAssignment(),
 			},
 		}
 
@@ -169,17 +141,7 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 			config.Credentials = v.(string)
 		}
 
-		// Get customer id
-		if v, ok := d.GetOk("customer_id"); ok {
-			config.Customer = v.(string)
-		} else {
-			diags = append(diags, diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  "customer_id is required",
-			})
-
-			return nil, diags
-		}
+		config.Customer = customerID(d)
 
 		// Get impersonated user email
 		if v, ok := d.GetOk("impersonated_user_email"); ok {
@@ -210,6 +172,17 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 	}
 }
 
+// myCustomer is the Directory API's alias for the customer of whoever the credentials belong to.
+const myCustomer = "my_customer"
+
+// customerID is the configured customer_id, or my_customer when none is set.
+func customerID(d *schema.ResourceData) string {
+	if v, ok := d.GetOk("customer_id"); ok {
+		return v.(string)
+	}
+	return myCustomer
+}
+
 func validateCredentials(v interface{}, p cty.Path) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -227,8 +200,9 @@ func validateCredentials(v interface{}, p cty.Path) diag.Diagnostics {
 	}
 	if _, err := googleoauth.CredentialsFromJSON(context.Background(), []byte(creds)); err != nil {
 		diags = append(diags, diag.Diagnostic{
-			Severity:      diag.Error,
-			Summary:       fmt.Sprintf("JSON credentials in %q are not valid: %s", creds, err),
+			Severity: diag.Error,
+			// Never echo the value: it's a service account key.
+			Summary:       fmt.Sprintf("credentials is neither a readable file nor valid JSON credentials: %s", err),
 			AttributePath: p,
 		})
 	}

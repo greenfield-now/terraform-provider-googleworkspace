@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 
@@ -21,8 +22,15 @@ import (
 func resourceGroupSettings() *schema.Resource {
 	return &schema.Resource{
 		// This description is used by the documentation generator and the language server.
-		Description: "Group Settings resource manages Google Workspace Groups Setting. Group Settings requires the " +
-			"`https://www.googleapis.com/auth/apps.groups.settings` client scope.",
+		Description: "Manages a group's Groups Settings, such as who can join, post and view members. Needs the " +
+			"`https://www.googleapis.com/auth/apps.groups.settings` scope and the Groups Admin role.\n\n" +
+			"~> **Unset fields aren't left alone.** Nearly every setting has a default here (for example " +
+			"`who_can_join = \"CAN_REQUEST_TO_JOIN\"`, `allow_external_members = false`, " +
+			"`include_in_global_address_list = true`), and creating this resource writes those defaults over the " +
+			"group's current values, as does the first apply after an import. Set every field that matters to you, and read the first plan for an " +
+			"existing group before applying it.\n\n" +
+			"Create the group itself with the google provider's `google_cloud_identity_group`; create retries while a " +
+			"new group isn't yet visible to the Groups Settings API.",
 
 		CreateContext: resourceGroupSettingsCreate,
 		ReadContext:   resourceGroupSettingsRead,
@@ -145,14 +153,11 @@ func resourceGroupSettings() *schema.Resource {
 				Default:  false,
 			},
 			"archive_only": {
-				Description: "Allows the group to be archived only. If true, Group is archived and the group is inactive. " +
-					"New messages to this group are rejected. The older archived messages are browsable and searchable. " +
-					"If true, the `who_can_post_message` property is set to `NONE_CAN_POST`. If reverted from true to false, " +
-					"`who_can_post_message` is set to `ALL_MANAGERS_CAN_POST`. If false, The group is active and can " +
-					"receive messages. When false, updating `who_can_post_message` to `NONE_CAN_POST`, results in an error.",
+				Description: "Read-only. Whether the group is archive-only: inactive, rejecting new messages, with its " +
+					"archive still browsable. The Groups Settings API ignores writes to this field and sets it itself (for " +
+					"example, `message_moderation_level = \"MODERATE_NEW_MEMBERS\"` turns it on), so it can't be configured.",
 				Type:     schema.TypeBool,
-				Optional: true,
-				Default:  false,
+				Computed: true,
 			},
 			"message_moderation_level": {
 				Description: "Moderation level of incoming messages. Possible values are: " +
@@ -208,7 +213,9 @@ func resourceGroupSettings() *schema.Resource {
 				Description: "An email address used when replying to a message if the `reply_to` property is set to " +
 					"`REPLY_TO_CUSTOM`. This address is defined by an account administrator. When the group's `reply_to` " +
 					"property is set to `REPLY_TO_CUSTOM`, the `custom_reply_to` property holds a custom email address " +
-					"used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned.",
+					"used when replying to a message, the `custom_reply_to` property must have a text value or an error is returned. " +
+					"The Groups Settings API never returns this field, so the provider keeps the configured value and can't " +
+					"see a change made elsewhere, and an import leaves it empty.",
 				Type:     schema.TypeString,
 				Optional: true,
 			},
@@ -386,7 +393,6 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 		AllowWebPosting:                         strconv.FormatBool(d.Get("allow_web_posting").(bool)),
 		PrimaryLanguage:                         d.Get("primary_language").(string),
 		IsArchived:                              strconv.FormatBool(d.Get("is_archived").(bool)),
-		ArchiveOnly:                             strconv.FormatBool(d.Get("archive_only").(bool)),
 		MessageModerationLevel:                  d.Get("message_moderation_level").(string),
 		SpamModerationLevel:                     d.Get("spam_moderation_level").(string),
 		ReplyTo:                                 d.Get("reply_to").(string),
@@ -406,12 +412,12 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 		EnableCollaborativeInbox:                strconv.FormatBool(d.Get("enable_collaborative_inbox").(bool)),
 		WhoCanDiscoverGroup:                     d.Get("who_can_discover_group").(string),
 
-		ForceSendFields: []string{"AllowExternalMembers", "AllowWebPosting", "IsArchived", "ArchiveOnly",
+		ForceSendFields: []string{"AllowExternalMembers", "AllowWebPosting", "IsArchived",
 			"IncludeCustomFooter", "SendMessageDenyNotification", "MembersCanPostAsTheGroup", "IncludeInGlobalAddressList",
 			"CustomRolesEnabledForSettingsToBeMerged", "EnableCollaborativeInbox"},
 	}
 
-	groupSettings, err := groupsService.Update(email, &groupSettingsObj).Do()
+	groupSettings, err := writeGroupSettings(ctx, groupsService, email, &groupSettingsObj, d.Timeout(schema.TimeoutCreate))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -539,7 +545,7 @@ func resourceGroupSettingsRead(ctx context.Context, d *schema.ResourceData, meta
 	d.Set("message_moderation_level", group.MessageModerationLevel)
 	d.Set("spam_moderation_level", group.SpamModerationLevel)
 	d.Set("reply_to", group.ReplyTo)
-	d.Set("custom_reply_to", group.CustomReplyTo)
+	// custom_reply_to isn't set here: the API never returns it, so reading it back would always show a diff.
 	d.Set("include_custom_footer", includeCustomFooter)
 	d.Set("custom_footer_text", group.CustomFooterText)
 	d.Set("send_message_deny_notification", sendMessageDenyNotification)
@@ -616,11 +622,6 @@ func resourceGroupSettingsUpdate(ctx context.Context, d *schema.ResourceData, me
 	if d.HasChange("is_archived") {
 		groupSettingsObj.IsArchived = strconv.FormatBool(d.Get("is_archived").(bool))
 		forceSendFields = append(forceSendFields, "IsArchived")
-	}
-
-	if d.HasChange("archive_only") {
-		groupSettingsObj.ArchiveOnly = strconv.FormatBool(d.Get("archive_only").(bool))
-		forceSendFields = append(forceSendFields, "ArchiveOnly")
 	}
 
 	if d.HasChange("message_moderation_level") {
@@ -700,7 +701,7 @@ func resourceGroupSettingsUpdate(ctx context.Context, d *schema.ResourceData, me
 		groupSettingsObj.ForceSendFields = forceSendFields
 	}
 
-	groupSettings, err := groupsService.Update(email, &groupSettingsObj).Do()
+	groupSettings, err := writeGroupSettings(ctx, groupsService, email, &groupSettingsObj, d.Timeout(schema.TimeoutUpdate))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -745,4 +746,26 @@ func resourceGroupSettingsDelete(ctx context.Context, d *schema.ResourceData, me
 	d.SetId("")
 
 	return nil
+}
+
+// writeGroupSettings writes settings to the group at email and returns what the API stored. A group created moments
+// ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to reach the Groups Settings
+// API, which answers 404 until then, so a 404 is retried until the group appears or timeout passes. Callers pass the
+// timeout of the operation they're in, create or update.
+func writeGroupSettings(ctx context.Context, groupsService *groupssettings.GroupsService, email string,
+	settings *groupssettings.Groups, timeout time.Duration) (*groupssettings.Groups, error) {
+	var written *groupssettings.Groups
+	err := resource.RetryContext(ctx, timeout, func() *resource.RetryError {
+		var updateErr error
+		written, updateErr = groupsService.Update(email, settings).Context(ctx).Do()
+		if isNotFound(updateErr) {
+			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
+			return resource.RetryableError(updateErr)
+		}
+		if updateErr != nil {
+			return resource.NonRetryableError(updateErr)
+		}
+		return nil
+	})
+	return written, err
 }
