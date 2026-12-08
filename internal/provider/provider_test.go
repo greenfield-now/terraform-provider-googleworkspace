@@ -98,3 +98,18 @@ var googleProviderForFixtures = map[string]resource.ExternalProvider{
 func getTestUserFromEnv() string {
 	return os.Getenv("GOOGLEWORKSPACE_TEST_USER_EMAIL")
 }
+
+func TestCustomerID(t *testing.T) {
+	providerSchema := New("test")().Schema
+	t.Setenv("GOOGLEWORKSPACE_CUSTOMER_ID", "")
+
+	unset := schema.TestResourceDataRaw(t, providerSchema, map[string]interface{}{})
+	if got := customerID(unset); got != "my_customer" {
+		t.Fatalf("without customer_id, expected my_customer, got %q", got)
+	}
+
+	set := schema.TestResourceDataRaw(t, providerSchema, map[string]interface{}{"customer_id": "C01234567"})
+	if got := customerID(set); got != "C01234567" {
+		t.Fatalf("with customer_id, expected C01234567, got %q", got)
+	}
+}

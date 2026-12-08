@@ -73,8 +73,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"customer_id": {
-					Description: "The customer id provided with your Google Workspace subscription. It is found " +
-						"in the admin console under Account Settings.",
+					Description: "The Workspace customer ID, such as `C01234567`, found in the Admin console under " +
+						"Account settings. Defaults to `my_customer`, the API's alias for the customer of whoever the " +
+						"credentials belong to. Role assignments and lookups use it; group settings don't.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_CUSTOMER_ID",
@@ -139,17 +140,7 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 			config.Credentials = v.(string)
 		}
 
-		// Get customer id
-		if v, ok := d.GetOk("customer_id"); ok {
-			config.Customer = v.(string)
-		} else {
-			diags = append(diags, diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  "customer_id is required",
-			})
-
-			return nil, diags
-		}
+		config.Customer = customerID(d)
 
 		// Get impersonated user email
 		if v, ok := d.GetOk("impersonated_user_email"); ok {
@@ -178,6 +169,17 @@ func configure(version string, p *schema.Provider) func(context.Context, *schema
 
 		return &config, diags
 	}
+}
+
+// myCustomer is the Directory API's alias for the customer of whoever the credentials belong to.
+const myCustomer = "my_customer"
+
+// customerID is the configured customer_id, or my_customer when none is set.
+func customerID(d *schema.ResourceData) string {
+	if v, ok := d.GetOk("customer_id"); ok {
+		return v.(string)
+	}
+	return myCustomer
 }
 
 func validateCredentials(v interface{}, p cty.Path) diag.Diagnostics {
