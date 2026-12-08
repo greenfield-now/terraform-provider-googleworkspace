@@ -10,29 +10,41 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"google.golang.org/api/groupssettings/v1"
 )
 
-// A group created in the same apply answers 404 from the Groups Settings API for a while. Create must keep trying
-// until the group shows up, instead of failing on the first 404.
-func TestResourceGroupSettingsCreate_retriesWhileGroupNotFound(t *testing.T) {
-	const email = "new-group@example.com"
-	const etag = `"etag-1"`
-	var puts, notFounds int32
+const fakeGroupEmail = "new-group@example.com"
 
-	group := map[string]string{"kind": "groupsSettings#groups", "email": email}
+// fakeGroupsSettings is a local Groups Settings API whose group answers 404 to its first notFoundPuts writes, the way a
+// group created moments ago does, and then behaves normally.
+type fakeGroupsSettings struct {
+	srv       *httptest.Server
+	notFounds int32
+}
+
+func newFakeGroupsSettings(t *testing.T, notFoundPuts int32) *fakeGroupsSettings {
+	t.Helper()
+	const etag = `"etag-1"`
+	f := &fakeGroupsSettings{}
+	var puts int32
+
+	group := map[string]string{"kind": "groupsSettings#groups", "email": fakeGroupEmail}
 	// The API returns booleans as "true" or "false" strings, and the read parses every one of them.
 	for _, field := range []string{"allowExternalMembers", "allowWebPosting", "isArchived", "archiveOnly",
 		"includeCustomFooter", "sendMessageDenyNotification", "membersCanPostAsTheGroup", "includeInGlobalAddressList",
 		"customRolesEnabledForSettingsToBeMerged", "enableCollaborativeInbox"} {
 		group[field] = "false"
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPut:
-			if atomic.AddInt32(&puts, 1) <= 2 {
-				atomic.AddInt32(&notFounds, 1)
+			if atomic.AddInt32(&puts, 1) <= notFoundPuts {
+				atomic.AddInt32(&f.notFounds, 1)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusNotFound)
 				_, _ = w.Write([]byte(`{"error":{"code":404,"message":"Resource Not Found: groupKey"}}`))
@@ -48,18 +60,53 @@ func TestResourceGroupSettingsCreate_retriesWhileGroupNotFound(t *testing.T) {
 		w.Header().Set("Etag", etag)
 		_ = json.NewEncoder(w).Encode(group)
 	}))
-	defer srv.Close()
+	t.Cleanup(f.srv.Close)
+	return f
+}
 
-	client := &apiClient{client: srv.Client(), groupsSettingsEndpoint: srv.URL + "/groups/v1/groups/"}
-	d := schema.TestResourceDataRaw(t, resourceGroupSettings().Schema, map[string]interface{}{"email": email})
+func (f *fakeGroupsSettings) client() *apiClient {
+	return &apiClient{client: f.srv.Client(), groupsSettingsEndpoint: f.srv.URL + "/groups/v1/groups/"}
+}
 
-	if diags := resourceGroupSettingsCreate(context.Background(), d, client); diags.HasError() {
-		t.Fatalf("create failed: %v", diags)
+// A group created in the same apply answers 404 for a while. Create and update (which runs when email moves to such a
+// group) must keep trying until the group shows up, instead of failing on the first 404.
+func TestResourceGroupSettings_retriesWhileGroupNotFound(t *testing.T) {
+	for name, write := range map[string]func(context.Context, *schema.ResourceData, interface{}) diag.Diagnostics{
+		"create": resourceGroupSettingsCreate,
+		"update": resourceGroupSettingsUpdate,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeGroupsSettings(t, 2)
+			d := schema.TestResourceDataRaw(t, resourceGroupSettings().Schema, map[string]interface{}{"email": fakeGroupEmail})
+
+			if diags := write(context.Background(), d, f.client()); diags.HasError() {
+				t.Fatalf("%s failed: %v", name, diags)
+			}
+			if got := atomic.LoadInt32(&f.notFounds); got != 2 {
+				t.Fatalf("expected %s to retry through 2 not-found responses, got %d", name, got)
+			}
+			if d.Id() != fakeGroupEmail {
+				t.Fatalf("expected ID %q, got %q", fakeGroupEmail, d.Id())
+			}
+		})
 	}
-	if got := atomic.LoadInt32(&notFounds); got != 2 {
-		t.Fatalf("expected create to retry through 2 not-found responses, got %d", got)
+}
+
+// The retry stops at the timeout it's given, which create and update each take from their own configured timeout.
+func TestWriteGroupSettings_stopsAtTheGivenTimeout(t *testing.T) {
+	f := newFakeGroupsSettings(t, 1<<30)
+	svc, diags := f.client().NewGroupsSettingsService()
+	if diags.HasError() {
+		t.Fatalf("building the service failed: %v", diags)
 	}
-	if d.Id() != email {
-		t.Fatalf("expected ID %q, got %q", email, d.Id())
+
+	start := time.Now()
+	_, err := writeGroupSettings(context.Background(), svc.Groups, fakeGroupEmail, &groupssettings.Groups{}, 2*time.Second)
+	if !isNotFound(err) {
+		t.Fatalf("expected the last 404 once the timeout passed, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Fatalf("expected the retry to stop near its 2s timeout, took %s", elapsed)
 	}
 }

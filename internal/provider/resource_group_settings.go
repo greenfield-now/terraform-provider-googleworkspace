@@ -417,21 +417,7 @@ func resourceGroupSettingsCreate(ctx context.Context, d *schema.ResourceData, me
 			"CustomRolesEnabledForSettingsToBeMerged", "EnableCollaborativeInbox"},
 	}
 
-	// A group created moments ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to
-	// reach the Groups Settings API, which answers 404 until then. Keep trying until it does or the create times out.
-	var groupSettings *groupssettings.Groups
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
-		var updateErr error
-		groupSettings, updateErr = groupsService.Update(email, &groupSettingsObj).Context(ctx).Do()
-		if isNotFound(updateErr) {
-			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
-			return resource.RetryableError(updateErr)
-		}
-		if updateErr != nil {
-			return resource.NonRetryableError(updateErr)
-		}
-		return nil
-	})
+	groupSettings, err := writeGroupSettings(ctx, groupsService, email, &groupSettingsObj, d.Timeout(schema.TimeoutCreate))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -715,21 +701,7 @@ func resourceGroupSettingsUpdate(ctx context.Context, d *schema.ResourceData, me
 		groupSettingsObj.ForceSendFields = forceSendFields
 	}
 
-	// A group created moments ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to
-	// reach the Groups Settings API, which answers 404 until then. Keep trying until it does or the create times out.
-	var groupSettings *groupssettings.Groups
-	err := resource.RetryContext(ctx, d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
-		var updateErr error
-		groupSettings, updateErr = groupsService.Update(email, &groupSettingsObj).Context(ctx).Do()
-		if isNotFound(updateErr) {
-			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
-			return resource.RetryableError(updateErr)
-		}
-		if updateErr != nil {
-			return resource.NonRetryableError(updateErr)
-		}
-		return nil
-	})
+	groupSettings, err := writeGroupSettings(ctx, groupsService, email, &groupSettingsObj, d.Timeout(schema.TimeoutUpdate))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -774,4 +746,26 @@ func resourceGroupSettingsDelete(ctx context.Context, d *schema.ResourceData, me
 	d.SetId("")
 
 	return nil
+}
+
+// writeGroupSettings writes settings to the group at email and returns what the API stored. A group created moments
+// ago, such as by google_cloud_identity_group in the same apply, can take a minute or two to reach the Groups Settings
+// API, which answers 404 until then, so a 404 is retried until the group appears or timeout passes. Callers pass the
+// timeout of the operation they're in, create or update.
+func writeGroupSettings(ctx context.Context, groupsService *groupssettings.GroupsService, email string,
+	settings *groupssettings.Groups, timeout time.Duration) (*groupssettings.Groups, error) {
+	var written *groupssettings.Groups
+	err := resource.RetryContext(ctx, timeout, func() *resource.RetryError {
+		var updateErr error
+		written, updateErr = groupsService.Update(email, settings).Context(ctx).Do()
+		if isNotFound(updateErr) {
+			log.Printf("[DEBUG] Group %q isn't visible to the Groups Settings API yet; retrying", email)
+			return resource.RetryableError(updateErr)
+		}
+		if updateErr != nil {
+			return resource.NonRetryableError(updateErr)
+		}
+		return nil
+	})
+	return written, err
 }
