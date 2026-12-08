@@ -1,6 +1,6 @@
 module github.com/greenfield-now/terraform-provider-googleworkspace
 
-go 1.25.8
+go 1.26.0
 
 require (
 	github.com/hashicorp/errwrap v1.1.0
@@ -9,7 +9,7 @@ require (
 	github.com/hashicorp/terraform-plugin-docs v0.25.0
 	github.com/hashicorp/terraform-plugin-sdk/v2 v2.16.0
 	github.com/mitchellh/go-homedir v1.1.0
-	golang.org/x/oauth2 v0.28.0
+	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.226.0
 )
 
