@@ -3,12 +3,18 @@
 page_title: "googleworkspace_group_settings Resource - googleworkspace"
 subcategory: ""
 description: |-
-  Group Settings resource manages Google Workspace Groups Setting. Group Settings requires the https://www.googleapis.com/auth/apps.groups.settings client scope.
+  Manages a group's Groups Settings, such as who can join, post and view members. Needs the https://www.googleapis.com/auth/apps.groups.settings scope and the Groups Admin role.
+  ~> Unset fields aren't left alone. Nearly every setting has a default here (for example who_can_join = "CAN_REQUEST_TO_JOIN", allow_external_members = false, include_in_global_address_list = true), and creating this resource writes those defaults over the group's current values, as does the first apply after an import. Set every field that matters to you, and read the first plan for an existing group before applying it.
+  Create the group itself with the google provider's google_cloud_identity_group; create retries while a new group isn't yet visible to the Groups Settings API.
 ---
 
 # googleworkspace_group_settings (Resource)
 
-Group Settings resource manages Google Workspace Groups Setting. Group Settings requires the `https://www.googleapis.com/auth/apps.groups.settings` client scope.
+Manages a group's Groups Settings, such as who can join, post and view members. Needs the `https://www.googleapis.com/auth/apps.groups.settings` scope and the Groups Admin role.
+
+~> **Unset fields aren't left alone.** Nearly every setting has a default here (for example `who_can_join = "CAN_REQUEST_TO_JOIN"`, `allow_external_members = false`, `include_in_global_address_list = true`), and creating this resource writes those defaults over the group's current values, as does the first apply after an import. Set every field that matters to you, and read the first plan for an existing group before applying it.
+
+Create the group itself with the google provider's `google_cloud_identity_group`; create retries while a new group isn't yet visible to the Groups Settings API.
 
 ## Example Usage
 
