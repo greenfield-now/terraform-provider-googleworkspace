@@ -1,8 +1,6 @@
-module github.com/hashicorp/terraform-provider-googleworkspace
+module github.com/greenfield-now/terraform-provider-googleworkspace
 
-go 1.23.0
-
-toolchain go1.24.1
+go 1.24
 
 require (
 	github.com/hashicorp/errwrap v1.1.0
