@@ -28,7 +28,8 @@ jobs:
       - name: Docs match the schema
         run: |
           go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name googleworkspace
-          git diff --exit-code -- docs
+          # Fails on changed pages and on new ones that were never committed.
+          test -z "$(git status --porcelain -- docs)" || { git status --porcelain -- docs; git diff -- docs; exit 1; }
       - name: GoReleaser config is valid
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
