@@ -1,7 +1,7 @@
-# Google Workspace provider (greenfield-now fork)
+# Google Workspace provider
 
 A deliberately minimal OpenTofu (and Terraform) provider for the few Google Workspace Admin API settings that Google's
-own `google` provider doesn't manage. It's a community fork of HashiCorp's archived
+own `google` provider doesn't manage. It's a community fork of HashiCorp's now-archived
 [terraform-provider-googleworkspace](https://github.com/hashicorp/terraform-provider-googleworkspace), cut down to what
 [Greenfield](https://greenfield.work) uses. It isn't affiliated with or endorsed by Google or HashiCorp.
 
