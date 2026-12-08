@@ -83,8 +83,9 @@ func New(version string) func() *schema.Provider {
 				},
 
 				"impersonated_user_email": {
-					Description: "The impersonated user's email with access to the Admin APIs can access the Admin SDK Directory API. " +
-						"`impersonated_user_email` is required for all services except group and user management.",
+					Description: "An admin user for a service account to impersonate through domain-wide delegation. Leave " +
+						"it unset when the credentials' own identity holds the admin roles, as with user credentials or a " +
+						"service account assigned roles directly.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL",
@@ -199,8 +200,9 @@ func validateCredentials(v interface{}, p cty.Path) diag.Diagnostics {
 	}
 	if _, err := googleoauth.CredentialsFromJSON(context.Background(), []byte(creds)); err != nil {
 		diags = append(diags, diag.Diagnostic{
-			Severity:      diag.Error,
-			Summary:       fmt.Sprintf("JSON credentials in %q are not valid: %s", creds, err),
+			Severity: diag.Error,
+			// Never echo the value: it's a service account key.
+			Summary:       fmt.Sprintf("credentials is neither a readable file nor valid JSON credentials: %s", err),
 			AttributePath: p,
 		})
 	}

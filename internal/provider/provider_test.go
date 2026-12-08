@@ -113,3 +113,17 @@ func TestCustomerID(t *testing.T) {
 		t.Fatalf("with customer_id, expected C01234567, got %q", got)
 	}
 }
+
+// A malformed credentials value is usually a pasted service account key, so the error must not repeat it.
+func TestValidateCredentials_doesNotEchoTheValue(t *testing.T) {
+	secret := `{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----\nSECRET-KEY-MATERIAL`
+	diags := validateCredentials(secret, nil)
+	if !diags.HasError() {
+		t.Fatal("expected malformed credentials to be rejected")
+	}
+	for _, d := range diags {
+		if strings.Contains(d.Summary+d.Detail, "SECRET-KEY-MATERIAL") {
+			t.Fatalf("error repeats the credentials value: %q", d.Summary)
+		}
+	}
+}
