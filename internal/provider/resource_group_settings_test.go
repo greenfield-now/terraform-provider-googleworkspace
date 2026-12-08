@@ -76,7 +76,7 @@ func TestAccResourceGroupSettings_full(t *testing.T) {
 				Config: testAccResourceGroupSettings_fullUpdate(testGroupVals),
 			},
 			{
-				ResourceName:      "googleworkspace_group.my-group",
+				ResourceName:      "googleworkspace_group_settings.my-group-settings",
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
@@ -116,7 +116,7 @@ func TestAccResourceGroupSettings_archive(t *testing.T) {
 				Config: testAccResourceGroupSettings_unarchived(testGroupVals),
 			},
 			{
-				ResourceName:      "googleworkspace_group.my-group",
+				ResourceName:      "googleworkspace_group_settings.my-group-settings",
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
@@ -124,7 +124,7 @@ func TestAccResourceGroupSettings_archive(t *testing.T) {
 				Config: testAccResourceGroupSettings_archiveOnly(testGroupVals),
 			},
 			{
-				ResourceName:      "googleworkspace_group.my-group",
+				ResourceName:      "googleworkspace_group_settings.my-group-settings",
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
