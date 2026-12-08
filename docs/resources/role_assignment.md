@@ -55,6 +55,8 @@ resource "googleworkspace_role_assignment" "iac_groups_admin" {
 
 Import is supported using the following syntax:
 
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
 ```shell
 # Copyright (c) HashiCorp, Inc.
 # SPDX-License-Identifier: MPL-2.0
