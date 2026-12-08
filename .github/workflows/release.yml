@@ -1,5 +1,9 @@
 # Publishes a signed release when a vX.Y.Z tag is pushed. The OpenTofu registry reads releases from GitHub, so a tag is
-# all a new version needs. Needs the GPG_PRIVATE_KEY and GPG_PASSPHRASE secrets, for the key the registry lists.
+# all a new version needs. A tag with a suffix, such as v1.2.0-rc.1, publishes a prerelease.
+#
+# The signing key lives in the `release` environment's GPG_PRIVATE_KEY and GPG_PASSPHRASE secrets, so only this job
+# can read it; protect that environment (required reviewers, tag rules) in the repository settings. GoReleaser is
+# pinned to an exact version because it runs with the key loaded.
 name: Release
 
 on:
@@ -13,6 +17,7 @@ permissions:
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +34,7 @@ jobs:
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: '~> v2'
+          version: v2.20.5
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
