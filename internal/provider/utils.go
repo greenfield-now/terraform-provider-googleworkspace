@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"io/ioutil"
 	"log"
-	"net/mail"
 	"os"
 	"strings"
-	"unicode"
 
 	"github.com/hashicorp/errwrap"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
@@ -79,39 +77,4 @@ func Nprintf(format string, params map[string]interface{}) string {
 		format = strings.Replace(format, "%{"+key+"}", fmt.Sprintf("%v", val), -1)
 	}
 	return format
-}
-
-// This will translate a snake cased string to a camel case string
-// Note: the first letter of the camel case string will be lower case
-func SnakeToCamel(s string) string {
-	titled := strings.Title(strings.ReplaceAll(s, "_", " "))
-	cameled := strings.Join(strings.Split(titled, " "), "")
-
-	// Lower the first letter
-	result := []rune(cameled)
-	result[0] = unicode.ToLower(result[0])
-	return string(result)
-}
-
-// This will translate a snake cased string to a camel case string
-// Note: the first letter of the camel case string will be lower case
-func CameltoSnake(s string) string {
-	var res = make([]rune, 0, len(s))
-	for i, r := range s {
-		if unicode.IsUpper(r) && i > 0 {
-			res = append(res, '_', unicode.ToLower(r))
-		} else {
-			res = append(res, unicode.ToLower(r))
-		}
-	}
-	return string(res)
-}
-
-// isEmail returns a boolean indicating if the input string is parsable as an email
-func isEmail(input string) bool {
-	_, err := mail.ParseAddress(input)
-	if err != nil {
-		return false
-	}
-	return true
 }

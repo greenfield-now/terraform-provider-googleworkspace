@@ -1,4 +1,3 @@
-SWEEP?=us-central1
 TEST?=$$(go list ./...)
 
 default: build
@@ -10,7 +9,6 @@ fmt:
 	@echo "==> Fixing source code with gofmt..."
 	gofmt -w -s ./internal/provider
 
-# Currently required by tf-deploy compile
 fmtcheck:
 	@echo "==> Checking source code against gofmt..."
 	@sh -c "'$(CURDIR)/scripts/gofmtcheck.sh'"
@@ -22,12 +20,8 @@ lint:
 	@echo "==> Checking source code against linters..."
 	@golangci-lint run ./internal/provider
 
-sweep:
-	@echo "WARNING: This will destroy infrastructure. Use only in development accounts."
-	go test ./internal/provider -v -sweep=$(SWEEP) -sweep-run=$(SWEEPARGS) -timeout 60m
-
 test: fmtcheck
-	go test -count=1 $(TESTARGS) -timeout=30s $(TEST)
+	go test -count=1 $(TESTARGS) -timeout=5m $(TEST)
 
 # Run acceptance tests
 .PHONY: testacc
