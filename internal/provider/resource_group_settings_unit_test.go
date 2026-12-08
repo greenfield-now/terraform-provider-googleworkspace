@@ -24,6 +24,8 @@ const fakeGroupEmail = "new-group@example.com"
 type fakeGroupsSettings struct {
 	srv       *httptest.Server
 	notFounds int32
+	// deleted makes the group answer 404 to reads too, the way a group deleted outside OpenTofu does.
+	deleted atomic.Bool
 }
 
 func newFakeGroupsSettings(t *testing.T, notFoundPuts int32) *fakeGroupsSettings {
@@ -51,6 +53,12 @@ func newFakeGroupsSettings(t *testing.T, notFoundPuts int32) *fakeGroupsSettings
 				return
 			}
 		case http.MethodGet:
+			if f.deleted.Load() {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":{"code":404,"message":"Resource Not Found: groupKey"}}`))
+				return
+			}
 			if r.Header.Get("If-None-Match") == etag {
 				w.WriteHeader(http.StatusNotModified)
 				return
@@ -109,4 +117,34 @@ func TestWriteGroupSettings_stopsAtTheGivenTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 15*time.Second {
 		t.Fatalf("expected the retry to stop near its 2s timeout, took %s", elapsed)
 	}
+}
+
+// Settings whose group was deleted outside OpenTofu leave state on refresh, so the next plan recreates them instead of
+// failing on the 404. Right after create, the same 404 fails the apply.
+func TestResourceGroupSettingsRead_deletedGroup(t *testing.T) {
+	t.Run("on refresh", func(t *testing.T) {
+		f := newFakeGroupsSettings(t, 0)
+		f.deleted.Store(true)
+		d := schema.TestResourceDataRaw(t, resourceGroupSettings().Schema, map[string]interface{}{"email": fakeGroupEmail})
+		d.SetId(fakeGroupEmail)
+
+		if diags := resourceGroupSettingsRead(context.Background(), d, f.client()); diags.HasError() {
+			t.Fatalf("expected no error for a deleted group, got %v", diags)
+		}
+		if d.Id() != "" {
+			t.Fatalf("expected the settings to leave state, ID is still %q", d.Id())
+		}
+	})
+
+	t.Run("right after create", func(t *testing.T) {
+		f := newFakeGroupsSettings(t, 0)
+		f.deleted.Store(true)
+		d := schema.TestResourceDataRaw(t, resourceGroupSettings().Schema, map[string]interface{}{"email": fakeGroupEmail})
+		d.SetId(fakeGroupEmail)
+		d.MarkNewResource()
+
+		if diags := resourceGroupSettingsRead(context.Background(), d, f.client()); !diags.HasError() {
+			t.Fatal("expected a 404 right after create to fail")
+		}
+	})
 }
